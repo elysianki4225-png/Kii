@@ -44,7 +44,9 @@ const state = {
   ramAllocating: false,
   ramOomHit: false,
   ramAllocatedMB: 0,
-  ramErrors: 0
+  ramErrors: 0,
+  spiralRampTimer: null,
+  spiralActive: false
 };
 
 const $ = (id) => document.getElementById(id);
@@ -85,6 +87,7 @@ const els = {
   cpuThreadsSlider: $('cpuThreadsSlider'),
   cpuThreadsInput: $('cpuThreadsInput'),
   cpuThreadChips: Array.from(document.querySelectorAll('#cpuThreadChips .chip-btn')),
+  loadPresetBtns: Array.from(document.querySelectorAll('#loadPresetGroup [data-load-preset]')),
   cpuThreadsHint: $('cpuThreadsHint'),
   cpuWorkloadBtns: Array.from(document.querySelectorAll('#cpuWorkloadGroup .seg-btn')),
   cpuDutyBtns: Array.from(document.querySelectorAll('#cpuDutyGroup .seg-btn')),
@@ -237,7 +240,7 @@ const cpuEngine = new CpuStressEngine((stats) => {
   els.cpuRateVal.textContent = cur.val;
   els.cpuRateUnit.textContent = cur.unit;
   els.cpuPeakVal.textContent = `${peak.val} ${peak.unit}`;
-  els.cpuActiveVal.textContent = String(stats.activeWorkers);
+  els.cpuActiveVal.textContent = String(stats.reportingWorkers);
   els.cpuTargetThreadsUnit.textContent = `/ ${state.cpuThreads}`;
   els.cpuSatVal.textContent = Math.round(stats.saturationPct).toString();
   cpuSparkline.push(stats.rateOps / 1e6);
@@ -462,6 +465,9 @@ function startCpu() {
 }
 
 function stopCpu() {
+  state.spiralActive = false;
+  if (state.spiralRampTimer) clearInterval(state.spiralRampTimer);
+  state.spiralRampTimer = null;
   cpuEngine.stop();
   els.cpuActiveVal.textContent = '0';
   els.cpuSatVal.textContent = '0';
@@ -542,6 +548,9 @@ function startAll() {
 }
 
 function stopAll(completedByTimer = false) {
+  state.spiralActive = false;
+  if (state.spiralRampTimer) clearInterval(state.spiralRampTimer);
+  state.spiralRampTimer = null;
   if (cpuEngine.running) {
     cpuEngine.stop();
     els.cpuActiveVal.textContent = '0';
@@ -722,6 +731,57 @@ function applyLanguage() {
 }
 
 // ==================== Event Wiring ====================
+function applyLoadPreset(name) {
+  const spiral = name === 'spiral';
+  if (spiral && !window.confirm(t('spiralWarning'))) return;
+
+  const profiles = {
+    light: { threads: detectedCores, duty: 0.5, gpuPreset: 'auto', gpuScale: 2 },
+    heavy: { threads: Math.min(256, detectedCores * 2), duty: 1, gpuPreset: 'extreme', gpuScale: 16 },
+    latest: { threads: Math.min(256, detectedCores * 4), duty: 1, gpuPreset: 'overdrive', gpuScale: 32 },
+    spiral: { threads: detectedCores, duty: 1, gpuPreset: 'overdrive', gpuScale: 32 }
+  };
+  const p = profiles[name];
+  if (!p) return;
+
+  state.cpuWorkload = 'simd';
+  state.cpuDuty = p.duty;
+  setCpuThreads(p.threads);
+  els.cpuWorkloadBtns.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.workload === state.cpuWorkload));
+  els.cpuDutyBtns.forEach((btn) => btn.classList.toggle('is-active', Number(btn.dataset.duty) === state.cpuDuty));
+  cpuEngine.updateConfig({ workload: state.cpuWorkload, duty: state.cpuDuty });
+
+  state.gpuPreset = p.gpuPreset;
+  state.gpuScale = p.gpuScale;
+  els.gpuPresetBtns.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.preset === state.gpuPreset));
+  els.gpuScaleSlider.value = String(state.gpuScale);
+  updateSliderFill(els.gpuScaleSlider);
+  gpuEngine.updateConfig({ preset: state.gpuPreset, scale: state.gpuScale, dualPipeline: true, uncapVsync: true });
+  state.gpuDualPipe = true;
+  state.gpuUncap = true;
+  els.gpuDualPipeCheckbox.checked = true;
+  els.gpuUncapCheckbox.checked = true;
+  els.loadPresetBtns.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.loadPreset === name));
+  syncUIState();
+
+  if (spiral) {
+    startCpu();
+    startGpu();
+    state.spiralActive = true;
+    if (state.spiralRampTimer) clearInterval(state.spiralRampTimer);
+    state.spiralRampTimer = setInterval(() => {
+      if (!state.spiralActive || !cpuEngine.running || state.cpuThreads >= 256) {
+        clearInterval(state.spiralRampTimer);
+        state.spiralRampTimer = null;
+        return;
+      }
+      // Ramp worker creation to reduce startup spikes, then expand to the engine's 256-worker ceiling.
+      const step = Math.max(detectedCores, Math.ceil(state.cpuThreads * 0.5));
+      setCpuThreads(Math.min(256, state.cpuThreads + step));
+    }, 350);
+  }
+}
+
 function setCpuThreads(value) {
   const clamped = Math.max(1, Math.min(256, Math.round(value) || 1));
   state.cpuThreads = clamped;
@@ -785,6 +845,10 @@ function wireEvents() {
   };
   els.customMinutesInput.addEventListener('input', onCustomTimeChange);
   els.customSecondsInput.addEventListener('input', onCustomTimeChange);
+
+  els.loadPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => applyLoadPreset(btn.dataset.loadPreset));
+  });
 
   // Master toggle
   els.masterToggleBtn.addEventListener('click', () => {
