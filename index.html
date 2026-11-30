@@ -100,6 +100,19 @@
       </div>
     </section>
 
+    <section class="soft-card session-bar" aria-label="Load presets">
+      <div class="session-duration">
+        <span class="field-label" data-i18n="loadPresetLabel">CPU + GPU 负载预设</span>
+        <div class="segmented-track" id="loadPresetGroup" role="group">
+          <button type="button" class="seg-btn" data-load-preset="light" data-i18n="loadPresetLight">轻度</button>
+          <button type="button" class="seg-btn" data-load-preset="heavy" data-i18n="loadPresetHeavy">重度</button>
+          <button type="button" class="seg-btn" data-load-preset="latest" data-i18n="loadPresetLatest">最新旗舰</button>
+          <button type="button" class="seg-btn" data-load-preset="spiral" data-i18n="loadPresetSpiral">电脑螺旋升天</button>
+        </div>
+      </div>
+      <p class="control-hint" data-i18n="loadPresetHint">预设只调整本页 CPU/GPU 负载；“电脑螺旋升天”会先显示警告并要求确认，再逐步将 CPU Worker 增至最多 256 并启动 GPU 狂暴档，不会修改风扇/功耗限制。</p>
+    </section>
+
     <!-- Main Workstation Grid: CPU + GPU top row, RAM wide row below -->
     <main class="workstation-grid">
       <!-- CPU Stress Panel -->
@@ -174,7 +187,7 @@
                 </div>
               </div>
             </div>
-            <input type="range" id="cpuThreadsSlider" class="soft-slider slider-cpu" min="1" max="64" value="8">
+            <input type="range" id="cpuThreadsSlider" class="soft-slider slider-cpu" min="1" max="256" value="8">
             <p class="control-hint" id="cpuThreadsHint"></p>
           </div>
 
@@ -432,6 +445,12 @@
       <span id="errorBannerText"></span>
       <button type="button" class="soft-icon-btn" id="errorDismissBtn">×</button>
     </div>
+
+    <section class="soft-card error-banner" role="note" aria-label="Stress measurement and ASUS G-Helper notice">
+      <p data-i18n="stressTelemetryNotice">负载数据说明：CPU 数字是本页 Worker 的实际计算忙碌时间及正常回报线程数，不是操作系统的 CPU 利用率；GPU 显示的是提交吞吐量，不是硬件利用率。浏览器无法读取或保证操作系统层面的 CPU/GPU 利用率，因此不把这些指标冒充硬件百分比。要核实真实全核/显卡利用率，请同时查看 Windows 任务管理器或厂商监控工具。</p>
+      <p data-i18n="ghelperNotice">华硕 / G-Helper 提示：本网页不会更改风扇、功耗或电源限制，也没有连接 G-Helper 的控制接口。请在 G-Helper 中手动选择设备支持的模式。持续满载可能导致高温、噪音、降频或设备损坏；请全程监控温度，勿禁用温控/保护机制，并在异常时立即停止。</p>
+      <a href="https://github.com/seerge/g-helper" target="_blank" rel="noopener noreferrer" data-i18n="ghelperLink">查看开源 G-Helper</a>
+    </section>
 
     <footer class="app-footer">
       <p data-i18n="footerNotice">警告：极限满载会导致 CPU / GPU / 内存高发热与功耗飙升，请确保散热良好并接通电源；随时按 ESC 立即紧急停止并释放资源。</p>
